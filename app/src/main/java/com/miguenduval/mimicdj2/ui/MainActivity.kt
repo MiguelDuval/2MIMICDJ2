@@ -67,6 +67,20 @@ class MainActivity : AppCompatActivity() {
     private var pendingServerStartAfterLocalNetworkPermission = false
     private var pendingServerStartAfterServiceBinding = false
 
+    private val diagnosticExport = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) {
+            val report = diagnosticReport()
+            lifecycleScope.launch {
+                val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        checkNotNull(contentResolver.openOutputStream(uri, "wt")).bufferedWriter(Charsets.UTF_8).use { it.write(report) }
+                    }
+                }
+                Toast.makeText(this@MainActivity, if (result.isSuccess) "Diagnostic report saved" else "Could not save report: " + result.exceptionOrNull()?.message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private val mediaFolderPicker = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
@@ -165,6 +179,10 @@ class MainActivity : AppCompatActivity() {
     private fun setupClickListeners() {
         btnToggleServer.setOnClickListener { toggleServer() }
         btnCopyDiagnostics.setOnClickListener { copyDiagnostics() }
+        findViewById<Button>(R.id.btnExportDiagnostics).setOnClickListener {
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+            diagnosticExport.launch("MimicDJ-diagnostics-$stamp.txt")
+        }
         btnClearLogs.setOnClickListener { clearLogs() }
         btnSelectMediaFolder.setOnClickListener { mediaFolderPicker.launch(null) }
         btnUseAllDeviceMusic.setOnClickListener { useAllDeviceMusic() }
@@ -371,9 +389,10 @@ class MainActivity : AppCompatActivity() {
             while (isActive) {
                 val service = serverService
                 if (service != null) {
+                    updateDiagnosticsUI()
                     updateServerUI(service.getServerState())
                 }
-                delay(500)
+                delay(1000)
             }
         }
     }
@@ -408,9 +427,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun diagnosticReport(): String = buildString {
+        appendLine("MimicDJ diagnostic build: ${com.miguenduval.mimicdj2.BuildConfig.VERSION_NAME} (${com.miguenduval.mimicdj2.BuildConfig.VERSION_CODE})")
+        appendLine("Android ${android.os.Build.VERSION.RELEASE}, SDK ${android.os.Build.VERSION.SDK_INT}")
+        appendLine("Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+        appendLine("Server state: ${serverService?.getServerState() ?: "not bound"}")
+        appendLine("Bound port: ${serverService?.getBoundPort() ?: 0}")
+        appendLine("Bound interface: ${serverService?.getBoundInterface() ?: "none"}")
+        appendLine("--- Network ---")
+        appendLine(tvNetworkInfo.text)
+        appendLine("--- Services ---")
+        appendLine(tvServicesInfo.text)
+        appendLine()
+        append(serverService?.getDiagnostics()?.generateDiagnosticReport() ?: ServerDiagnostics().generateDiagnosticReport())
+    }
+
     private fun copyDiagnostics() {
-        val diag = serverService?.getDiagnostics()
-        val report = diag?.generateDiagnosticReport() ?: "Server not running"
+        val fullReport = diagnosticReport()
+        val report = if (fullReport.length <= 100000) fullReport else fullReport.take(12000) +
+            "\n[Clipboard shortened; use Export Full Log for complete report]\n" + fullReport.takeLast(88000)
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         val clip = android.content.ClipData.newPlainText("Diagnostic Report", report)
         clipboard.setPrimaryClip(clip)

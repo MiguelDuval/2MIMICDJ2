@@ -1,15 +1,20 @@
 package com.miguenduval.mimicdj2.server
 
+import timber.log.Timber
+import java.io.StringWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Lightweight in-memory metrics for the network server.
- * Text log collection and Logcat forwarding are intentionally disabled.
+ * Centralized diagnostics and logging for the network server.
+ * Provides ring buffer for log entries and counters for metrics.
  */
 class ServerDiagnostics {
+
+    // Bounded, process-wide history survives service recreation.
+    // Synchronize all access; no unbounded coroutine queue.
 
     // Counters
     val discoveryRxCount = AtomicLong(0)
@@ -163,9 +168,18 @@ class ServerDiagnostics {
 
     enum class LogLevel { DEBUG, INFO, WARN, ERROR }
 
-    @Suppress("UNUSED_PARAMETER")
     fun log(level: LogLevel, tag: String, message: String, throwable: Throwable? = null) {
-        // Deliberately disabled: do not allocate, queue, retain, or forward log entries.
+        val entry = LogEntry(System.currentTimeMillis(), level, tag, message.take(2048), throwable)
+        synchronized(logBuffer) {
+            if (logBuffer.size >= MAX_LOG_ENTRIES) logBuffer.removeFirst()
+            logBuffer.addLast(entry)
+        }
+        when (level) {
+            LogLevel.DEBUG -> Timber.tag(tag).d(throwable, message)
+            LogLevel.INFO -> Timber.tag(tag).i(throwable, message)
+            LogLevel.WARN -> Timber.tag(tag).w(throwable, message)
+            LogLevel.ERROR -> Timber.tag(tag).e(throwable, message)
+        }
     }
 
     fun debug(tag: String, message: String) = log(LogLevel.DEBUG, tag, message)
@@ -173,9 +187,9 @@ class ServerDiagnostics {
     fun warn(tag: String, message: String) = log(LogLevel.WARN, tag, message)
     fun error(tag: String, message: String, throwable: Throwable? = null) = log(LogLevel.ERROR, tag, message, throwable)
 
-    fun getLogEntries(): List<LogEntry> = emptyList()
+    fun getLogEntries(): List<LogEntry> = synchronized(logBuffer) { logBuffer.toList() }
 
-    fun clearLogs() = Unit
+    fun clearLogs() { synchronized(logBuffer) { logBuffer.clear() } }
 
     fun generateDiagnosticReport(): String {
         val sb = StringBuilder()
@@ -196,8 +210,8 @@ class ServerDiagnostics {
         sb.append("Raw TCP accepts total: " + rawTcpAccepts.get() + " | external: " + externalRawTcpAccepts.get() + " | local self-test: " + localSelfTestRawTcpAccepts.get() + "\n")
         sb.append("Trust Msgs total: " + trustMessages.get() + " | external: " + externalTrustMessages.get() + " | local self-test: " + localSelfTestTrustMessages.get() + "\n")
         sb.append("RPC Calls total: " + rpcCount.get() + " | external: " + externalRpcCount.get() + " | local self-test: " + localSelfTestRpcCount.get() + "\n")
-        sb.append("External RPC methods: " + observedExternalRpcMethods.joinToString(", ") { if (it.isEmpty()) "none" else it } + "\n")
-        sb.append("Local self-test RPC methods: " + observedLocalSelfTestRpcMethods.joinToString(", ") { if (it.isEmpty()) "none" else it } + "\n")
+        sb.append("External RPC methods: " + synchronized(observedExternalRpcMethods) { observedExternalRpcMethods.toList() }.joinToString(", ") { if (it.isEmpty()) "none" else it } + "\n")
+        sb.append("Local self-test RPC methods: " + synchronized(observedLocalSelfTestRpcMethods) { observedLocalSelfTestRpcMethods.toList() }.joinToString(", ") { if (it.isEmpty()) "none" else it } + "\n")
         sb.append("Last Trust: ${if (lastTrustRequest > 0) fmt.format(Date(lastTrustRequest)) else "never"}\n")
         sb.append("Last Library: ${if (lastLibraryRequest > 0) fmt.format(Date(lastLibraryRequest)) else "never"}\n")
         sb.append("Last Track: ${if (lastTrackRequest > 0) fmt.format(Date(lastTrackRequest)) else "never"}\n")
@@ -237,8 +251,16 @@ class ServerDiagnostics {
         sb.append("Open Failures: ${openFileFailures.get()}\n")
         sb.append("Last Transfer: ${if (lastFileTransfer > 0) fmt.format(Date(lastFileTransfer)) else "never"}\n\n")
 
-        sb.append("--- Logs ---\n")
-        sb.append("Log collection: disabled\n")
+        val entries = getLogEntries()
+        sb.append("--- Recent Logs (${entries.size}/$MAX_LOG_ENTRIES) ---\n")
+        entries.forEach { entry ->
+            sb.append("[${fmt.format(Date(entry.timestamp))}] ${entry.level} ${entry.tag}: ${entry.message}\n")
+            entry.throwable?.let { t ->
+                val writer = StringWriter()
+                t.printStackTrace(java.io.PrintWriter(writer))
+                sb.append(writer.toString().take(4096))
+            }
+        }
 
         return sb.toString()
     }
@@ -248,4 +270,9 @@ class ServerDiagnostics {
     }
 
     fun shutdown() = Unit
+
+    companion object {
+        private const val MAX_LOG_ENTRIES = 1000
+        private val logBuffer = java.util.ArrayDeque<LogEntry>(MAX_LOG_ENTRIES)
+    }
 }

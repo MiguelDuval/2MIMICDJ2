@@ -11,6 +11,7 @@
     <string name="start_server">Start Server</string>
     <string name="stop_server">Stop Server</string>
     <string name="copy_diagnostics">Copy Diagnostic Report</string>
+    <string name="export_diagnostics">Export Full Log (.txt)</string>
     <string name="clear_logs">Clear Logs</string>
     <string name="bridge_title">Engine compatibility bridge (optional)</string>
     <string name="bridge_host_hint">Bridge host IP (e.g. 10.0.0.10)</string>
