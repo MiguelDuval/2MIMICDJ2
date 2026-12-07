@@ -12,8 +12,8 @@ android {
         applicationId = "com.miguenduval.mimicdj2"
         minSdk = 24
         targetSdk = 32
-        versionCode = 5
-        versionName = "1.0.1-diag"
+        versionCode = 6
+        versionName = "1.0.2-diag"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

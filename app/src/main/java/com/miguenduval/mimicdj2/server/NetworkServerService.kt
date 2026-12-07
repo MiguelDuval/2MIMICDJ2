@@ -15,7 +15,6 @@ import android.os.IBinder
 import android.net.wifi.WifiManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
-import com.miguenduval.mimicdj2.BuildConfig
 import com.miguenduval.mimicdj2.network.EaasDiscovery
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -757,7 +756,7 @@ class NetworkServerService : Service() {
                             hostname = "Mimic DJ",
                             grpcHost = advertisedEndpoint.host,
                             grpcPort = advertisedEndpoint.grpcPort,
-                            softwareVersion = BuildConfig.VERSION_NAME,
+                            softwareVersion = EaasDiscovery.COMPATIBILITY_VERSION,
                             extra = "_"
                         )
 

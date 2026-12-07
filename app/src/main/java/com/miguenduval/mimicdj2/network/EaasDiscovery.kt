@@ -16,6 +16,8 @@ import java.security.SecureRandom
  */
 object EaasDiscovery {
     const val PORT = 11224
+    // Preserve the wire identity of the restored Build 452 independently of APK versions.
+    const val COMPATIBILITY_VERSION = "1.0.0-debug-t32"
 
     private val MAGIC = byteArrayOf(
         'E'.code.toByte(),
@@ -58,7 +60,7 @@ object EaasDiscovery {
         hostname: String,
         grpcHost: String,
         grpcPort: Int,
-        softwareVersion: String,
+        softwareVersion: String = COMPATIBILITY_VERSION,
         extra: String = "_"
     ): ByteArray {
         require(token.size == 16) { "EAAS token must contain exactly 16 bytes" }

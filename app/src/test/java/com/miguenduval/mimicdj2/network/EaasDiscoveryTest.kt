@@ -43,8 +43,7 @@ class EaasDiscoveryTest {
             token = token,
             hostname = "Mimic DJ",
             grpcHost = "192.168.1.20",
-            grpcPort = 50010,
-            softwareVersion = "1.0.0-debug"
+            grpcPort = 50010
         )
 
         assertArrayEquals(
@@ -75,7 +74,7 @@ class EaasDiscoveryTest {
         assertArrayEquals(urlBytes, response.copyOfRange(offset, offset + urlLength))
         offset += urlLength
 
-        val versionBytes = "1.0.0-debug".toByteArray(Charsets.UTF_16BE)
+        val versionBytes = "1.0.0-debug-t32".toByteArray(Charsets.UTF_16BE)
         val versionLength = ByteBuffer.wrap(response, offset, 4)
             .order(ByteOrder.BIG_ENDIAN).int
         assertEquals(versionBytes.size, versionLength)

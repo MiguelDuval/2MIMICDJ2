@@ -434,6 +434,13 @@ class MainActivity : AppCompatActivity() {
         appendLine("Server state: ${serverService?.getServerState() ?: "not bound"}")
         appendLine("Bound port: ${serverService?.getBoundPort() ?: 0}")
         appendLine("Bound interface: ${serverService?.getBoundInterface() ?: "none"}")
+        appendLine("EAAS wire version: ${com.miguenduval.mimicdj2.network.EaasDiscovery.COMPATIBILITY_VERSION}")
+        appendLine("--- All active IPv4 interfaces ---")
+        runCatching {
+            java.net.NetworkInterface.getNetworkInterfaces()?.toList()?.filter { it.isUp && !it.isLoopback }?.forEach { iface ->
+                appendLine("${iface.name}: ${iface.interfaceAddresses.filter { it.address is java.net.Inet4Address }.joinToString(", ") { "${it.address.hostAddress}/${it.networkPrefixLength}" }}")
+            }
+        }.onFailure { appendLine("Interface enumeration failed: ${it.javaClass.simpleName}") }
         appendLine("--- Network ---")
         appendLine(tvNetworkInfo.text)
         appendLine("--- Services ---")
