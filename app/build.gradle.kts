@@ -13,8 +13,8 @@ android {
         minSdk = 24
         manifestPlaceholders["appLabel"] = "@string/app_name"
         targetSdk = 33
-        versionCode = 8
-        versionName = "1.0.4-enginex"
+        versionCode = 9
+        versionName = "1.0.5-enginex"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

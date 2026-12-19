@@ -311,7 +311,9 @@ class MainActivity : AppCompatActivity() {
         val service = serverService
         if (service != null && isBound) {
             pendingServerStartAfterServiceBinding = false
-            service.requestStart(50010)
+            startService(Intent(this, NetworkServerService::class.java).apply {
+                action = NetworkServerService.ACTION_START_SERVER
+            })
             updateServerUI(NetworkServerService.ServerState.STARTING)
             return
         }
@@ -407,6 +409,10 @@ class MainActivity : AppCompatActivity() {
             val httpPort = serverService?.getHttpBoundPort() ?: 0
             val httpError = serverService?.getHttpBindError()
             val advertised = serverService?.getAdvertisedEndpoint()
+            findViewById<android.widget.TextView>(R.id.tvDav).text = if (httpPort > 0) {
+                val pin = com.miguenduval.mimicdj2.server.Dav.password(this)
+                "WebDAV   http://$iface:$httpPort/\nUser: dj    Password: $pin\nRead only / private Wi-Fi only"
+            } else "WebDAV offline"
             tvServicesInfo.text = "TCP gRPC: ${if (port > 0) "$iface:$port" else "not bound"}\n" +
                     "EAAS UDP discovery: ${if (port > 0) "0.0.0.0:11224" else "not bound"}\n" +
                     "HTTP local: ${if (httpPort > 0) httpPort else "OFF"}\n" +

@@ -23,7 +23,8 @@ import java.util.Locale
  */
 class EaasHttpFileServer(
     private val library: MediaLibrary,
-    private val diagnostics: ServerDiagnostics
+    private val diagnostics: ServerDiagnostics,
+    private val davPin: String
 ) {
     private data class HttpRequest(
         val method: String,
@@ -90,22 +91,14 @@ class EaasHttpFileServer(
                     )
                 }
 
+                !target.startsWith("/download/") -> serveDav(request, target, input, output)
+
                 request.method != "GET" && request.method != "HEAD" -> {
                     writeTextResponse(
                         output,
                         status = 405,
                         reason = "Method Not Allowed",
                         body = "Method Not Allowed".toByteArray(Charsets.UTF_8)
-                    )
-                }
-
-                !target.startsWith("/download/") -> {
-                    diagnostics.errors404.incrementAndGet()
-                    writeTextResponse(
-                        output,
-                        status = 404,
-                        reason = "Not Found",
-                        body = "Not Found".toByteArray(Charsets.UTF_8)
                     )
                 }
 
@@ -129,6 +122,44 @@ class EaasHttpFileServer(
             runCatching { input?.close() }
             runCatching { Os.close(fd) }
         }
+    }
+
+    private fun serveDav(req: HttpRequest, path: String, input: InputStream, out: OutputStream) {
+        fun reply(status: String, content: String = "", extra: String = "") {
+            val body = content.toByteArray()
+            out.write(("HTTP/1.1 $status\r\nDAV: 1\r\nAllow: OPTIONS, PROPFIND, HEAD, GET\r\n" +
+                "Content-Type: application/xml; charset=utf-8\r\n$extra" +
+                "Content-Length: ${body.size}\r\nConnection: close\r\n\r\n").toByteArray())
+            if (req.method != "HEAD") out.write(body)
+        }
+        if (req.method == "OPTIONS") return reply("200 OK")
+        if (req.method !in listOf("PROPFIND","HEAD","GET")) return reply("405 Method Not Allowed")
+        val size = req.headers["content-length"]?.toIntOrNull() ?: 0
+        if (size !in 0..65536 || "transfer-encoding" in req.headers) return reply("400 Bad Request")
+        if (req.headers["expect"].equals("100-continue", true)) {
+            out.write("HTTP/1.1 100 Continue\r\n\r\n".toByteArray())
+            out.flush()
+        }
+        if (size > 0) java.io.DataInputStream(input).readFully(ByteArray(size))
+        val expected = android.util.Base64.encodeToString("dj:$davPin".toByteArray(), android.util.Base64.NO_WRAP)
+        if (req.headers["authorization"] != "Basic $expected") {
+            return reply("401 Unauthorized", extra = "WWW-Authenticate: Basic realm=\"MimicDJ\"\r\n")
+        }
+        val root = path == "/"
+        val decoded = Uri.decode(path)
+        val track = if (root) null else library.snapshot().firstOrNull {
+            decoded == "/" + it.id + "-" + it.displayName.replace('/', '_')
+        } ?: return reply("404 Not Found")
+        if (req.method == "PROPFIND") {
+            val items = when {
+                track != null -> listOf(track)
+                req.headers["depth"] == "0" -> emptyList()
+                else -> library.snapshot()
+            }
+            return reply("207 Multi-Status", Dav.listing(items, root))
+        }
+        if (track == null) return reply("200 OK")
+        serveDownload(req, track.httpPath(), out)
     }
 
     private fun serveDownload(

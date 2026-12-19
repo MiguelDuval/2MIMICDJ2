@@ -77,7 +77,7 @@ class NetworkServerService : Service() {
         createNotificationChannel()
         eaasToken = loadStableEaasToken()
         mediaLibrary = MediaLibrary(this)
-        httpFileServer = EaasHttpFileServer(mediaLibrary, diagnostics)
+        httpFileServer = EaasHttpFileServer(mediaLibrary, diagnostics, Dav.password(this))
         diagnostics.info(TAG, "Service created")
     }
 

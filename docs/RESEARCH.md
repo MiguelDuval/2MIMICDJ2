@@ -34,3 +34,17 @@ through the relay returned 206 and exactly 4096 bytes of an MP3.
 Deck playback on 1.0.4 remains unverified. Direct mode remains unverified.
 Build with gradlew -PengineXSideBySide :app:assembleDebug for a separate
 MimicDJ Engine X installation. Run one Android server at a time.
+
+## 2026-12-19 — direct Android service 1.0.5
+
+Observed on the target with the Windows relay stopped. Android refused
+50010 and 50020 with EPERM. Discovery advertised the phone on 50100.
+The phone reached the deck Stream Sync sign-in page over HTTP on 8080.
+A test client connected directly to the phone HTTP port 50110. WebDAV
+returned 401 without Basic credentials, 405 for DELETE, 207 with 294
+selected tracks, 200 for HEAD and 206 for bytes 2048-6143 of an MP3.
+The test client was not the deck. Deck playback is still unverified.
+
+Use only on a trusted LAN. The app shows local WebDAV credentials.
+HTTP is unencrypted. Existing EAAS download URLs retain their original
+access rules. Leave the bridge field empty to operate without a laptop.
