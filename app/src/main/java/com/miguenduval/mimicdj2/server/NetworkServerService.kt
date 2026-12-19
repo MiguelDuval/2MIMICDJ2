@@ -54,8 +54,6 @@ class NetworkServerService : Service() {
     private var boundInterface: String? = null
     private val lifecycleLock = Any()
     @Volatile private var serverState = ServerState.STOPPED
-    @Volatile private var primeGoPortsProbed = false
-    @Volatile private var primeGoHighPortScanStarted = false
 
     // Binder for service binding
     inner class LocalBinder : Binder() {
@@ -682,69 +680,6 @@ class NetworkServerService : Service() {
                             continue
                         }
 
-                        if (!primeGoPortsProbed) {
-                            primeGoPortsProbed = true
-                            scope.launch {
-                                val peer = sender?.address?.hostAddress
-                                if (!peer.isNullOrBlank()) {
-                                    diagnostics.primeGoPort50010 = probeTcpEndpoint(peer, 50010)
-                                    diagnostics.primeGoPort50020 = probeTcpEndpoint(peer, 50020)
-                                    diagnostics.primeGoPort50021 = probeTcpEndpoint(peer, 50021)
-                                    diagnostics.primeGoGrpcLibraryProbe =
-                                        PrimeGoGrpcCompatibilityProbe.getLibraries(peer, 50010)
-                                    diagnostics.info(
-                                        TAG,
-                                        "Prime GO reverse TCP probes: 50010=${diagnostics.primeGoPort50010}, " +
-                                            "50020=${diagnostics.primeGoPort50020}, 50021=${diagnostics.primeGoPort50021}"
-                                    )
-                                    diagnostics.info(
-                                        TAG,
-                                        "Prime GO EngineLibrary.GetLibraries on TCP/50010: ${diagnostics.primeGoGrpcLibraryProbe}"
-                                    )
-                                }
-                            }
-                        }
-
-                        if (!primeGoHighPortScanStarted) {
-                            primeGoHighPortScanStarted = true
-                            scope.launch {
-                                // The reference captures show that some Engine directory/service
-                                // listeners are transient. Start the read-only scan immediately,
-                                // and do not let this phone's own self-tests suppress it.
-                                if (diagnostics.externalRawTcpAccepts.get() > 0 ||
-                                    diagnostics.externalConnectionsOpened.get() > 0 ||
-                                    diagnostics.externalRpcCount.get() > 0
-                                ) {
-                                    diagnostics.primeGoHighPortScan = "SKIPPED: external server contact already observed"
-                                    diagnostics.primeGoHighPortScanProgress = "not needed"
-                                    return@launch
-                                }
-
-                                val peer = sender?.address?.hostAddress
-                                if (!peer.isNullOrBlank()) {
-                                    diagnostics.primeGoHighPortScanProgress = "STARTING"
-                                    val findings = java.util.Collections.synchronizedList(mutableListOf<String>())
-                                    val result = PrimeGoPortScanner.scan(
-                                        host = peer,
-                                        onProgress = { completed, total ->
-                                            diagnostics.primeGoHighPortScanProgress = "$completed/$total"
-                                        },
-                                        onPortOpen = { openPort ->
-                                            val fingerprint = PrimeGoGrpcCompatibilityProbe.getLibraries(peer, openPort)
-                                            val finding = "$openPort=$fingerprint"
-                                            findings.add(finding)
-                                            diagnostics.primeGoHighPortGrpcProbes = findings.joinToString(" | ")
-                                            diagnostics.info(TAG, "Prime GO transient TCP/$openPort: $fingerprint")
-                                        }
-                                    )
-                                    diagnostics.primeGoHighPortScan = result.summary
-                                    diagnostics.primeGoHighPortScanProgress =
-                                        "${result.completed}/${result.total}"
-                                    diagnostics.info(TAG, "Prime GO high-port scan: ${result.summary}")
-                                }
-                            }
-                        }
-
                         val localHost = resolveLocalIPv4For(sender?.address)
                         val advertisedEndpoint = EaasEndpointConfig.advertisedEndpoint(
                             localHost = localHost,
@@ -850,8 +785,6 @@ class NetworkServerService : Service() {
             diagnostics.httpListenerPort = 0
             diagnostics.httpListenerAddress = null
         }
-        primeGoPortsProbed = false
-        primeGoHighPortScanStarted = false
         NetworkAddress.clearProcessBinding(applicationContext)
 
         synchronized(lifecycleLock) {
@@ -893,7 +826,6 @@ class NetworkServerService : Service() {
         boundInterface = null
         httpBoundPort = 0
         httpBindError = null
-        primeGoPortsProbed = false
         synchronized(lifecycleLock) { serverState = ServerState.STOPPED }
         updateNotification("Server stopped")
         stopForeground(true)

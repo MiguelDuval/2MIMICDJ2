@@ -71,8 +71,7 @@ class _RelayHandler(socketserver.BaseRequestHandler):
         sockets = (client, target)
         peers = {client: target, target: client}
 
-        half_closed = set()
-        while len(half_closed) < 2:
+        while sockets:
             readable, _, exceptional = select.select(sockets, (), sockets, 30.0)
             if exceptional:
                 break
@@ -83,12 +82,12 @@ class _RelayHandler(socketserver.BaseRequestHandler):
                 data = source.recv(forwarder.buffer_size)
                 destination = peers[source]
                 if not data:
-                    if source not in half_closed:
-                        try:
-                            destination.shutdown(socket.SHUT_WR)
-                        except OSError:
-                            pass
-                        half_closed.add(source)
+                    # EOF stays readable forever. Keep only the reverse stream.
+                    sockets = tuple(sock for sock in sockets if sock is not source)
+                    try:
+                        destination.shutdown(socket.SHUT_WR)
+                    except OSError:
+                        pass
                     continue
 
                 destination.sendall(data)

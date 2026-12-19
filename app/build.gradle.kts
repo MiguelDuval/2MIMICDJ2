@@ -11,19 +11,23 @@ android {
     defaultConfig {
         applicationId = "com.miguenduval.mimicdj2"
         minSdk = 24
-        targetSdk = 32
-        versionCode = 6
-        versionName = "1.0.2-diag"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
+        targetSdk = 33
+        versionCode = 8
+        versionName = "1.0.4-enginex"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         debug {
             isDebuggable = true
+            if (project.hasProperty("engineXSideBySide")) {
+                manifestPlaceholders["appLabel"] = "MimicDJ Engine X"
+            }
             isMinifyEnabled = false
             isShrinkResources = false
-            applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug-t32"
+            applicationIdSuffix = if (project.hasProperty("engineXSideBySide")) ".enginex" else ".debug"
+            versionNameSuffix = "-debug-t33"
             matchingFallbacks += listOf("release")
         }
         release {

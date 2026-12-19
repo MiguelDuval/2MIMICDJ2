@@ -9,10 +9,22 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from eaas_bridge import TcpForwarder
+from eaas_bridge import TcpForwarder, _RelayHandler
+from unittest.mock import Mock, patch
 
 
 class TcpForwarderTest(unittest.TestCase):
+    def test_eof_is_removed_while_reverse_stream_remains_open(self):
+        client, target = Mock(), Mock()
+        client.recv.return_value = b""
+        target.recv.side_effect = [b"audio", b""]
+        with patch("eaas_bridge.select.select",
+                   side_effect=[([client], [], []), ([target], [], []),
+                                ([target], [], [])]) as poll:
+            _RelayHandler._relay(client, target, Mock(buffer_size=64))
+        self.assertEqual(list(poll.call_args_list[1].args[0]), [target])
+        client.sendall.assert_called_once_with(b"audio")
+
     def test_forwards_bytes_in_both_directions(self):
         target = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         target.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

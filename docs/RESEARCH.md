@@ -22,3 +22,15 @@ Code corrections on `agent/clean-slate`:
 - CreateTrust diagnostics record only protobuf sizes and field/wire tags; no key or field values are logged.
 
 The current compatibility gateway remains an implementation, not hardware proof. Final acceptance still requires a real Prime GO source browse, GetTrack, HTTP 50020 download, and playback through the gateway. The exact Prime GO Engine OS/build is still unknown and must not be inferred from SC6000 data.
+
+## 2026-12-19 — PRIME GO / user-reported Engine X
+
+Observed on target: EAAS requests reached Android. With the Windows relay
+and the original Android build, PRIME GO established CreateTrust and issued
+GetLibrary, GetTracks and EventStream. Only one track was indexed.
+Android MediaStore listed 884 entries. With target SDK 33 and audio access,
+the side-by-side build indexed 884. On 1.0.4 a laptop HTTP range request
+through the relay returned 206 and exactly 4096 bytes of an MP3.
+Deck playback on 1.0.4 remains unverified. Direct mode remains unverified.
+Build with gradlew -PengineXSideBySide :app:assembleDebug for a separate
+MimicDJ Engine X installation. Run one Android server at a time.
